@@ -144,10 +144,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.mainMenu = mainMenu
     }
 
-    private func setupStatusItem() {
-        let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        self.statusItem = statusItem
+    private static let statusItemAutosaveName: NSStatusItem.AutosaveName = "ShortyStatusItem"
 
+    private func setupStatusItem() {
+        let preferredPositionKey = "NSStatusItem Preferred Position \(Self.statusItemAutosaveName)"
+        if UserDefaults.standard.object(forKey: preferredPositionKey) == nil {
+            // Undocumented AppKit hint: 0 places the item at the rightmost
+            // third-party slot (next to Control Center), last to be clipped
+            // when the menu bar overflows, while preserving manual ⌘-drags.
+            UserDefaults.standard.set(0.0, forKey: preferredPositionKey)
+        }
+
+        let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.autosaveName = Self.statusItemAutosaveName
+        statusItem.behavior = []
+        statusItem.isVisible = true
+        self.statusItem = statusItem
         if let button = statusItem.button {
             button.toolTip = "Shorty"
             button.imagePosition = .imageOnly
