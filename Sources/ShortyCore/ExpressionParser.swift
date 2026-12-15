@@ -938,7 +938,7 @@ struct ExpressionParser {
         while let token = peek {
             let dividing = token.isSymbol("/") || token.isWord("per")
 
-            guard dividing || token.isSymbol("*"), let next = peek(1), next.kind == .word else {
+            guard dividing || token.isSymbol("*"), let next = peek(1), next.kind == .word || next.isSymbol("(") else {
                 break
             }
 
@@ -967,6 +967,26 @@ struct ExpressionParser {
     }
 
     private mutating func unitAtom() -> UnitExpression? {
+        // `m/(s^2)`, `J/(kg·K)`: a group of units inside a unit.
+        if let open = peek, open.isSymbol("(") {
+            let start = index
+            index += 1
+
+            guard var inner = unitExpression(), accept(")") else {
+                index = start
+                return nil
+            }
+
+            if inner.composite, inner.text.contains("/") || inner.text.contains("·") {
+                inner.text = "(\(inner.text))"
+            }
+
+            inner.composite = true
+            inner.symbol = nil
+            inner.timeUnit = nil
+            return raised(inner)
+        }
+
         guard let token = peek, token.kind == .word else {
             return nil
         }
@@ -994,6 +1014,12 @@ struct ExpressionParser {
         }
 
         index += 1
+        return raised(unit)
+    }
+
+    /// A unit with the power after it, if one follows: `s^2`, `(m/s)^2`.
+    private mutating func raised(_ base: UnitExpression) -> UnitExpression? {
+        var unit = base
 
         if let caret = peek, caret.isSymbol("^"), let exponent = peek(1)?.number, exponent == exponent.rounded(), abs(exponent) <= 4 {
             guard unit.offset == 0 else {

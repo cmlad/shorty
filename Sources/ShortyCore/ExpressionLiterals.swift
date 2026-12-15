@@ -592,7 +592,8 @@ extension ExpressionParser {
         let before = tokens[safe: index - 1]
         let after = tokens[safe: index + 1]
         let joinsBefore = joins(before) && tokens[safe: index - 2]?.kind == .word
-        let joinsAfter = (joins(after) && tokens[safe: index + 2]?.kind == .word) || (after?.isSymbol("^") ?? false)
+        let third = tokens[safe: index + 2]
+        let joinsAfter = (joins(after) && (third?.kind == .word || third?.isSymbol("(") == true)) || (after?.isSymbol("^") ?? false)
         return joinsBefore || joinsAfter
     }
 

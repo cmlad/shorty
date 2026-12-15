@@ -174,6 +174,10 @@ final class ExpressionAnswersTests: XCTestCase {
         XCTAssertEqual(try top("70 kg * 9.5 m/s^2 in lbf").value, "149.5 lbf")
         XCTAssertEqual(rows("5 N * 2 m", locale: metric).first?.value, "10 J")
         XCTAssertEqual(try top("60 W * 1 h in J").value, "216,000 J")
+        XCTAssertEqual(rows("70 kg * 9.8 m/(s^2)", locale: metric).first?.value, "686 N")
+        XCTAssertEqual(rows("70 kg * 9.8 m/(s^2)", locale: metric).first?.question, "70 kg × 9.8 m/s²")
+        // The power is the unit's: 3 (m/s)² is 3 m²/s².
+        XCTAssertEqual(rows("2 kg * 3 (m/s)^2", locale: metric).first?.value, "6 J")
     }
 
     func testAResultNoUnitMeasuresIsShownInBaseUnits() throws {
