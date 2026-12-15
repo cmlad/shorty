@@ -168,6 +168,15 @@ final class ExpressionAnswersTests: XCTestCase {
         XCTAssertTrue(rows("1.5 GB").isEmpty)
     }
 
+    func testAUnitAfterBracketsMeasuresThem() throws {
+        let size = try top("((512/64) * 50000000) bytes")
+        XCTAssertEqual(size.question, "((512 ÷ 64) × 50000000) bytes")
+        XCTAssertEqual(size.value, "400 MB")
+        XCTAssertEqual(try top("(2 + 3) km in m").value, "5,000 m")
+        XCTAssertTrue(rows("(now) bytes").isEmpty)
+        XCTAssertTrue(rows("(5 km) m").isEmpty)
+    }
+
     func testAUnitMadeOfOthersConverts() throws {
         XCTAssertEqual(try top("60 mph in km/h").value, "96.56 km/h")
         XCTAssertEqual(try top("60 mph in km/h").copyText, "96.56 km/h")

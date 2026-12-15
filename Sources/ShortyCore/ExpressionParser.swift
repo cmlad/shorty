@@ -93,7 +93,7 @@ final class ExpressionContext {
 ///     unary      := ("-"|"+") unary | power
 ///     power      := postfix ["^" unary]
 ///     postfix    := primary ["%" ["of" product]] | duration ("ago" | ("from"|"after"|"before") unary)
-///     primary    := "(" input ")" | moment [zone] | number [unit] | function | constant | ...
+///     primary    := "(" input ")" [unit] | moment [zone] | number [unit] | function | constant | ...
 struct ExpressionParser {
     let tokens: [ExpressionToken]
     let context: ExpressionContext
@@ -721,6 +721,15 @@ struct ExpressionParser {
             }
 
             inner.text = "(\(inner.text))"
+
+            // `(512 / 64) bytes`: a unit after a bracketed plain number
+            // measures it, as it would a number written out.
+            if !inner.involvesTime, !inner.involvesUnits, let amount = inner.value.asNumber, let unit = unitExpression() {
+                var term = quantityTerm(amount, unit: unit, amountText: inner.text)
+                term.operators = inner.operators
+                return term
+            }
+
             return inner
         }
 
@@ -863,13 +872,18 @@ struct ExpressionParser {
             return ExpressionTerm(value: .number(amount), text: token.raw)
         }
 
+        return quantityTerm(amount, unit: unit, amountText: Calculator.display(amount))
+    }
+
+    /// An amount measured in a unit, its text the amount then the unit.
+    private func quantityTerm(_ amount: Double, unit: UnitExpression, amountText: String) -> ExpressionTerm {
         let quantity = Quantity(
             si: amount * unit.factor + unit.offset,
             dimension: unit.dimension,
             unit: unit.symbol ?? (unit.composite ? nil : unit.text),
             hasOffset: unit.offset != 0
         )
-        var term = ExpressionTerm(value: normalized(quantity), text: "\(Calculator.display(amount)) \(unit.text)")
+        var term = ExpressionTerm(value: normalized(quantity), text: "\(amountText) \(unit.text)")
         term.involvesUnits = true
         term.involvesTime = unit.dimension["time"] != nil
         term.composite = unit.composite

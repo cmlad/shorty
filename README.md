@@ -353,7 +353,7 @@ copy it. `return` copies the answer; numbers come without grouping commas.
 | `5 km`, `72f`, `6'2"`, `2 cups`, `100 kph`, `5 ft in cm` | the amount in the other system, or in the unit asked for |
 | `1.5 GB`, `4 GiB`, `1 Gb`, `100 mbps`, `3 GiB in MB` | the size, with its exact byte count |
 | `0xff`, `0b1010`, `255 in hex` | the number in another base |
-| `5 km + 300 m`, `100km / 20km/hr`, `1.5 GB / 10 MB/s` | the quantity or duration it comes to |
+| `5 km + 300 m`, `100km / 20km/hr`, `1.5 GB / 10 MB/s`, `(512 / 64) bytes` | the quantity or duration it comes to |
 | `tomorrow at 10am + (100km / 20km/hr)`, `today 10am + 5h > now + 12h` | the moment, or `true`/`false` |
 
 ### One grammar
