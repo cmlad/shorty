@@ -13,6 +13,8 @@ struct ExpressionTerm {
     var convertedUnit = false
     /// Written with a unit made of others: `km/hr`.
     var composite = false
+    /// A unit with no amount: `km`, `km/h`, one of it.
+    var bareUnit = false
 }
 
 /// The readings a text has, one per way of taking its ambiguous tokens.
@@ -630,6 +632,10 @@ struct ExpressionParser {
             return relative
         }
 
+        if let measured = followingUnit(of: term) {
+            term = measured
+        }
+
         // `5!` is 120. Whole numbers only, and none past 170!, the last a
         // Double holds.
         while let token = peek, token.isSymbol("!"), case let .number(amount) = term.value {
@@ -747,7 +753,14 @@ struct ExpressionParser {
             let duration = Duration(seconds: seconds, clockStyle: true)
             return ExpressionTerm(value: .duration(duration), text: token.raw, involvesTime: true)
         case .word:
-            return functionPrimary(token)
+            let start = index
+
+            if let function = functionPrimary(token) {
+                return function
+            }
+
+            index = start
+            return bareUnitPrimary()
         default:
             return nil
         }
@@ -863,17 +876,72 @@ struct ExpressionParser {
             return ExpressionTerm(value: .number(amount), text: token.raw)
         }
 
-        let quantity = Quantity(
+        return quantityTerm(amount, unit: unit, amountText: Calculator.display(amount))
+    }
+
+    /// An amount measured in a unit; with no amount text, one of the unit.
+    private func quantityTerm(_ amount: Double, unit: UnitExpression, amountText: String) -> ExpressionTerm {
+        var quantity = Quantity(
             si: amount * unit.factor + unit.offset,
             dimension: unit.dimension,
             unit: unit.symbol ?? (unit.composite ? nil : unit.text),
             hasOffset: unit.offset != 0
         )
-        var term = ExpressionTerm(value: normalized(quantity), text: "\(Calculator.display(amount)) \(unit.text)")
+        quantity.written = unit.offset == 0 ? unit : nil
+        var term = ExpressionTerm(value: normalized(quantity), text: amountText.isEmpty ? unit.text : "\(amountText) \(unit.text)")
         term.involvesUnits = true
         term.involvesTime = unit.dimension["time"] != nil
         term.composite = unit.composite
         return term
+    }
+
+    /// A unit standing for one of it: `km in miles`, `kg * 9.8 m/s^2`.
+    /// Never `in`, which is the conversion's, and never a temperature, whose
+    /// zero is not nothing.
+    private mutating func bareUnitPrimary() -> ExpressionTerm? {
+        let start = index
+
+        guard let token = peek, !token.isWord("in"), let unit = unitExpression(), unit.offset == 0 else {
+            index = start
+            return nil
+        }
+
+        var term = quantityTerm(1, unit: unit, amountText: "1")
+        term.bareUnit = true
+        return term
+    }
+
+    /// A unit straight after a value multiplies it: `(512/64) bytes`, `pi m`.
+    private mutating func followingUnit(of term: ExpressionTerm) -> ExpressionTerm? {
+        switch term.value {
+        case .number:
+            break
+        case let .quantity(quantity) where !quantity.hasOffset:
+            break
+        default:
+            return nil
+        }
+
+        guard let token = peek, token.kind == .word || token.isSymbol("("), !token.isWord("in") else {
+            return nil
+        }
+
+        let start = index
+
+        guard let unit = unitExpression(), unit.offset == 0,
+              let value = multiply(term.value, quantityTerm(1, unit: unit, amountText: "").value) else {
+            index = start
+            return nil
+        }
+
+        var measured = term
+        measured.value = value
+        measured.text = "\(term.text) \(unit.text)"
+        measured.involvesUnits = true
+        measured.involvesTime = measured.involvesTime || unit.dimension["time"] != nil
+        measured.composite = true
+        measured.bareUnit = false
+        return measured
     }
 
     /// A constant, or a function applied to what follows it. `sqrt 100` and
@@ -931,7 +999,7 @@ struct ExpressionParser {
     /// with an optional power. A unit of time is this reader's own; every
     /// other unit comes from the unit converter's table.
     mutating func unitExpression() -> UnitExpression? {
-        guard var unit = unitAtom() else {
+        guard var unit = unitGroup() else {
             return nil
         }
 
@@ -945,22 +1013,33 @@ struct ExpressionParser {
             let start = index
             index += 1
 
+            guard let other = unitGroup(), unit.offset == 0, other.offset == 0 else {
+                index = start
+                break
+            }
+
+            unit = unit.combined(with: other, dividing: dividing)
+        }
+
+        return unit
+    }
+
+    /// Units side by side, which multiply and bind tighter than `/`:
+    /// `kg m/s^2` is (kg·m)/s², `cal / g K` is cal/(g·K).
+    private mutating func unitGroup() -> UnitExpression? {
+        guard var unit = unitAtom() else {
+            return nil
+        }
+
+        while let next = peek, next.kind == .word, !next.isWord("in") {
+            let start = index
+
             guard let other = unitAtom(), unit.offset == 0, other.offset == 0 else {
                 index = start
                 break
             }
 
-            unit.factor = dividing ? unit.factor / other.factor : unit.factor * other.factor
-
-            for (name, power) in other.dimension {
-                unit.dimension[name, default: 0] += dividing ? -power : power
-            }
-
-            unit.dimension = unit.dimension.filter { $0.value != 0 }
-            unit.text += "\(dividing ? "/" : "·")\(other.text)"
-            unit.symbol = nil
-            unit.timeUnit = nil
-            unit.composite = true
+            unit = unit.combined(with: other, dividing: false)
         }
 
         return unit
@@ -1222,7 +1301,9 @@ struct ExpressionParser {
 
         var dimension = first.dimension
         second.dimension.forEach { dimension[$0.key, default: 0] += $0.value }
-        return normalized(Quantity(si: first.si * second.si, dimension: dimension.filter { $0.value != 0 }, unit: nil))
+        var product = Quantity(si: first.si * second.si, dimension: dimension.filter { $0.value != 0 }, unit: nil)
+        product.written = first.written.flatMap { a in second.written.map { a.combined(with: $0, dividing: false) } }
+        return normalized(product)
     }
 
     private func divide(_ left: ExpressionValue, _ right: ExpressionValue) -> ExpressionValue? {
@@ -1256,7 +1337,9 @@ struct ExpressionParser {
 
         var dimension = numerator.dimension
         denominator.dimension.forEach { dimension[$0.key, default: 0] -= $0.value }
-        return normalized(Quantity(si: numerator.si / denominator.si, dimension: dimension.filter { $0.value != 0 }, unit: nil))
+        var quotient = Quantity(si: numerator.si / denominator.si, dimension: dimension.filter { $0.value != 0 }, unit: nil)
+        quotient.written = numerator.written.flatMap { a in denominator.written.map { a.combined(with: $0, dividing: true) } }
+        return normalized(quotient)
     }
 
     private func remainder(_ left: ExpressionValue, _ right: ExpressionValue) -> ExpressionValue? {
@@ -1283,6 +1366,7 @@ struct ExpressionParser {
         quantity.si = pow(quantity.si, power)
         quantity.dimension = quantity.dimension.mapValues { $0 * Int(power) }
         quantity.unit = nil
+        quantity.written = quantity.written?.raised(to: Int(power))
         return normalized(quantity)
     }
 
@@ -1293,7 +1377,7 @@ struct ExpressionParser {
         case let .percent(percent):
             .percent(-percent)
         case let .quantity(quantity) where !quantity.hasOffset:
-            .quantity(Quantity(si: -quantity.si, dimension: quantity.dimension, unit: quantity.unit))
+            .quantity(Quantity(si: -quantity.si, dimension: quantity.dimension, unit: quantity.unit, written: quantity.written))
         case let .duration(duration):
             .duration(duration.negated())
         default:

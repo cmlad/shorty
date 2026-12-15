@@ -36,6 +36,8 @@ struct Quantity {
     var hasOffset = false
     /// The unit asked for: `in km/h`.
     var target: UnitExpression?
+    /// The units it was typed in, carried through `×`, `÷` and `^`.
+    var written: UnitExpression?
 }
 
 /// A unit as written after a number or after `in`: `km`, `km/hr`, `m²`.
@@ -51,6 +53,37 @@ struct UnitExpression {
     var timeUnit: TimeUnit?
     /// More than one unit, joined by `/` or `·`.
     var composite = false
+
+    /// This unit times or over another: `km` and `h` make `km/h`.
+    func combined(with other: UnitExpression, dividing: Bool) -> UnitExpression {
+        var unit = self
+        unit.factor = dividing ? factor / other.factor : factor * other.factor
+
+        for (name, power) in other.dimension {
+            unit.dimension[name, default: 0] += dividing ? -power : power
+        }
+
+        unit.dimension = unit.dimension.filter { $0.value != 0 }
+        let grouped = dividing && other.composite && (other.text.contains("·") || other.text.contains("/"))
+        unit.text += "\(dividing ? "/" : "·")\(grouped ? "(\(other.text))" : other.text)"
+        unit.symbol = nil
+        unit.timeUnit = nil
+        unit.composite = true
+        return unit
+    }
+
+    /// This unit to a whole power: `(km/s)²`.
+    func raised(to power: Int) -> UnitExpression {
+        var unit = self
+        unit.factor = pow(factor, Double(power))
+        unit.dimension = dimension.mapValues { $0 * power }.filter { $0.value != 0 }
+        let base = composite && (text.contains("/") || text.contains("·")) ? "(\(text))" : text
+        unit.text = base + (power == 2 ? "²" : power == 3 ? "³" : "^\(power)")
+        unit.symbol = nil
+        unit.timeUnit = nil
+        unit.composite = true
+        return unit
+    }
 }
 
 /// A length of time: calendar months and days, which go through `Calendar`

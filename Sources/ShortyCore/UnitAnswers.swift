@@ -713,7 +713,7 @@ public enum UnitAnswers {
         var unit = above.isEmpty ? "1" : above.joined(separator: "·")
 
         if !below.isEmpty {
-            unit += "/" + below.joined(separator: "·")
+            unit += below.count == 1 ? "/" + below[0] : "/(" + below.joined(separator: "·") + ")"
         }
 
         let value = readable(siValue)
