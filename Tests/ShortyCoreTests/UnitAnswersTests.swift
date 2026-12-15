@@ -25,6 +25,14 @@ final class UnitAnswersTests: XCTestCase {
         XCTAssertEqual(answer("2 cups")?.value, "473.18 mL")
     }
 
+    func testForceAndItsCaseSensitiveSymbols() throws {
+        XCTAssertEqual(try XCTUnwrap(answer("5 N")).value, "1.12 lbf")
+        XCTAssertEqual(try XCTUnwrap(answer("3 lbf")).value, "13.34 N")
+        XCTAssertEqual(try XCTUnwrap(answer("5 kN in lbf")).value, "1,124.04 lbf")
+        // `kn` is still knots.
+        XCTAssertEqual(try XCTUnwrap(answer("10 kn in km/h")).value, "18.52 km/h")
+    }
+
     func testAmounts() {
         XCTAssertEqual(answer("1,234.5 km")?.question, "1,234.5 km")
         XCTAssertEqual(answer("1,234.5 km")?.value, "767.08 mi")
@@ -209,7 +217,7 @@ final class UnitAnswersTests: XCTestCase {
         XCTAssertEqual(UnitAnswers.display(siValue: 300, dimension: ["temperature": 1], preferring: "°F", locale: locale)?.text, "80.33 °F")
         XCTAssertEqual(UnitAnswers.display(siValue: 3, dimension: ["length": 1], preferring: "kg", locale: locale)?.text, "9.84 ft")
         XCTAssertNil(UnitAnswers.display(siValue: 3, dimension: ["time": 1], preferring: nil, locale: locale))
-        XCTAssertNil(UnitAnswers.display(siValue: 3, dimension: ["length": 4], preferring: "m", locale: locale))
+        XCTAssertEqual(UnitAnswers.display(siValue: 3, dimension: ["length": 4], preferring: "m", locale: locale)?.text, "3 m^4")
     }
 
     func testLookupReadsDataSizesWithTheirCaseRules() throws {

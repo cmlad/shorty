@@ -131,7 +131,7 @@ public enum UnitAnswers {
         }
 
         guard let family = Family.allCases.first(where: { $0.dimension == wanted }) else {
-            return nil
+            return siDisplay(siValue, dimension: wanted)
         }
 
         let longTons = usesLongTons(locale)
@@ -161,7 +161,7 @@ public enum UnitAnswers {
     // MARK: Reading
 
     private enum Family: CaseIterable {
-        case length, mass, temperature, volume, speed, area, energy, pressure, angle, power
+        case length, mass, temperature, volume, speed, area, energy, pressure, angle, power, force, acceleration
 
         var dimension: [String: Int] {
             switch self {
@@ -175,6 +175,8 @@ public enum UnitAnswers {
             case .pressure: ["mass": 1, "length": -1, "time": -2]
             case .angle: ["angle": 1]
             case .power: ["mass": 1, "length": 2, "time": -3]
+            case .force: ["mass": 1, "length": 1, "time": -2]
+            case .acceleration: ["length": 1, "time": -2]
             }
         }
 
@@ -200,6 +202,8 @@ public enum UnitAnswers {
             case .pressure: metric ? "kPa" : "psi"
             case .angle: "°"
             case .power: metric ? "kW" : "hp"
+            case .force: metric ? "N" : "lbf"
+            case .acceleration: metric ? "m/s²" : "ft/s²"
             }
         }
     }
@@ -347,8 +351,9 @@ public enum UnitAnswers {
     }
 
     private static func unit(_ text: String, longTons: Bool) -> Spec? {
-        // `K` is kelvin, but `5k` is five thousand.
-        let id = text == "K" ? "K" : aliases[text.lowercased()]
+        // `K` is kelvin, but `5k` is five thousand; `N` is newtons, `kN`
+        // kilonewtons, and `kn` knots.
+        let id = caseExact[text] ?? aliases[text.lowercased()]
 
         guard let id else {
             return nil
@@ -485,6 +490,7 @@ public enum UnitAnswers {
     private static let wattHours = UnitEnergy(symbol: "Wh", converter: UnitConverterLinear(coefficient: 3600))
     private static let atmospheres = UnitPressure(symbol: "atm", converter: UnitConverterLinear(coefficient: 101_325))
     private static let feetPerSecond = UnitSpeed(symbol: "ft/s", converter: UnitConverterLinear(coefficient: 0.3048))
+    private static let feetPerSecondSquared = UnitAcceleration(symbol: "ft/s²", converter: UnitConverterLinear(coefficient: 0.3048))
     /// Foundation rounds these to six places, which shows: 100 km at 20 km/h
     /// would come to 4:59:59.
     private static let kilometresPerHour = UnitSpeed(symbol: "km/h", converter: UnitConverterLinear(coefficient: 1000.0 / 3600))
@@ -667,7 +673,62 @@ public enum UnitAnswers {
          ["mw", "megawatt", "megawatts"]),
         (Spec(id: "hp", symbol: "hp", name: "horsepower", family: .power, unit: UnitPower.horsepower),
          ["hp", "bhp", "horsepower"]),
+
+        // Force
+        (Spec(id: "N", symbol: "N", name: "newtons", family: .force, unit: UnitForce.newtons),
+         ["newton", "newtons"]),
+        (Spec(id: "kN", symbol: "kN", name: "kilonewtons", family: .force, unit: UnitForce.kilonewtons),
+         ["kilonewton", "kilonewtons"]),
+        (Spec(id: "lbf", symbol: "lbf", name: "pounds-force", family: .force, unit: UnitForce.poundsForce),
+         ["lbf", "pound-force", "pounds-force", "pound force", "pounds force"]),
+
+        // Acceleration
+        (Spec(id: "m/s²", symbol: "m/s²", name: "metres per second squared", family: .acceleration, unit: UnitAcceleration.metersPerSecondSquared),
+         ["m/s²", "m/s2", "m/s^2", "metre per second squared", "metres per second squared", "meter per second squared", "meters per second squared"]),
+        (Spec(id: "ft/s²", symbol: "ft/s²", name: "feet per second squared", family: .acceleration, unit: feetPerSecondSquared),
+         ["ft/s²", "ft/s2", "ft/s^2", "foot per second squared", "feet per second squared"]),
     ]
+
+    /// A result no unit here measures, written in SI's base units so it is
+    /// still exact: `665 kg·m/s²`.
+    private static func siDisplay(_ siValue: Double, dimension: [String: Int]) -> (text: String, copy: String, name: String)? {
+        let bases = [("mass", "kg"), ("length", "m"), ("time", "s"), ("temperature", "K"), ("angle", "rad")]
+
+        // A time alone is a length of time, which has rows of its own.
+        guard !dimension.isEmpty, dimension != ["time": 1], dimension.keys.allSatisfy({ key in bases.contains { $0.0 == key } }) else {
+            return nil
+        }
+
+        func written(_ power: Int, _ symbol: String) -> String {
+            switch power {
+            case 1: symbol
+            case 2: symbol + "²"
+            case 3: symbol + "³"
+            default: "\(symbol)^\(power)"
+            }
+        }
+
+        let above = bases.compactMap { name, symbol in dimension[name].flatMap { $0 > 0 ? written($0, symbol) : nil } }
+        let below = bases.compactMap { name, symbol in dimension[name].flatMap { $0 < 0 ? written(-$0, symbol) : nil } }
+        var unit = above.isEmpty ? "1" : above.joined(separator: "·")
+
+        if !below.isEmpty {
+            unit += below.count == 1 ? "/" + below[0] : "/(" + below.joined(separator: "·") + ")"
+        }
+
+        let value = readable(siValue)
+        return ("\(Calculator.display(value)) \(unit)", "\(Calculator.plain(value)) \(unit)", "SI units")
+    }
+
+    /// Whether some unit here measures the dimension, so a result in it has a
+    /// name rather than only base units.
+    static func names(_ dimension: [String: Int]) -> Bool {
+        let wanted = dimension.filter { $0.value != 0 }
+        return wanted["information"] != nil || Family.allCases.contains { $0.dimension == wanted }
+    }
+
+    /// Symbols whose case is their meaning.
+    private static let caseExact: [String: String] = ["K": "K", "N": "N", "kN": "kN"]
 
     private static let specs: [String: Spec] = Dictionary(
         table.map { ($0.0.id, $0.0) },
@@ -704,6 +765,7 @@ public enum UnitAnswers {
         "Pa": "psi", "kPa": "psi", "MPa": "psi", "mmHg": "kPa", "inHg": "hPa",
         "°": "rad", "rad": "°",
         "W": "hp", "kW": "hp", "MW": "hp", "hp": "kW",
+        "N": "lbf", "kN": "lbf", "lbf": "N", "m/s²": "ft/s²", "ft/s²": "m/s²",
     ]
 
     /// Units of one system, smallest first, that a guess may step along when
@@ -713,6 +775,8 @@ public enum UnitAnswers {
         ["mg", "g", "kg", "t"],
         ["mL", "L"], ["fl oz", "gal"],
         ["cm²", "m²", "km²"], ["in²", "ft²", "mi²"],
+        ["J", "kJ", "MJ"], ["cal", "kcal"], ["Wh", "kWh"],
+        ["N", "kN"],
     ]
 
     // MARK: Spellings
@@ -741,5 +805,16 @@ public enum UnitAnswers {
             "sq " + symbol, "sq. " + symbol, "sq" + symbol,
             "square " + symbol,
         ] + words.map { "square " + $0 }
+    }
+}
+
+/// Foundation measures no force; newtons are its base.
+final class UnitForce: Dimension, @unchecked Sendable {
+    static let newtons = UnitForce(symbol: "N", converter: UnitConverterLinear(coefficient: 1))
+    static let kilonewtons = UnitForce(symbol: "kN", converter: UnitConverterLinear(coefficient: 1000))
+    static let poundsForce = UnitForce(symbol: "lbf", converter: UnitConverterLinear(coefficient: 4.4482216152605))
+
+    override class func baseUnit() -> Self {
+        newtons as! Self
     }
 }

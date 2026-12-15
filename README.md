@@ -350,10 +350,10 @@ copy it. `return` copies the answer; numbers come without grouping commas.
 | `today + 3d`, `now - 1h in pst`, `in 3 weeks`, `3 days ago`, `next friday`, `dec 25`, `12/25` | the date, and how far away it is |
 | `9:15 to 17:40`, `days until dec 25`, `since 2026-01-01`, `dec 25 to dec 1` | the span, signed, in days and weekdays or hours |
 | `1h30m + 45m`, `3:45 + 1:20`, `8h25m * 5`, `90 min in hours` | the duration |
-| `5 km`, `72f`, `6'2"`, `2 cups`, `100 kph`, `5 ft in cm` | the amount in the other system, or in the unit asked for |
+| `5 km`, `72f`, `6'2"`, `2 cups`, `100 kph`, `5 ft in cm`, `5 N` | the amount in the other system, or in the unit asked for |
 | `1.5 GB`, `4 GiB`, `1 Gb`, `100 mbps`, `3 GiB in MB` | the size, with its exact byte count |
 | `0xff`, `0b1010`, `255 in hex` | the number in another base |
-| `5 km + 300 m`, `100km / 20km/hr`, `1.5 GB / 10 MB/s` | the quantity or duration it comes to |
+| `5 km + 300 m`, `100km / 20km/hr`, `1.5 GB / 10 MB/s`, `70 kg × 9.5 m/s²` | the quantity or duration it comes to, in a named unit (665 N) or else in base units (`kg·m·s`) |
 | `tomorrow at 10am + (100km / 20km/hr)`, `today 10am + 5h > now + 12h` | the moment, or `true`/`false` |
 
 ### One grammar

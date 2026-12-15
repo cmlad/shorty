@@ -24,7 +24,7 @@ public enum ExpressionAnswers {
         }
 
         let format = MomentFormat(now: now, localZone: localTimeZone, locale: locale)
-        let rows = ExpressionRows(format: format)
+        let rows = ExpressionRows(format: format, text: trimmed)
 
         // Plain arithmetic has its own conventions for the left side and for
         // how sure it is, which the calculator keeps.
@@ -59,6 +59,7 @@ public enum ExpressionAnswers {
         }
 
         let context = ExpressionContext(text: text, format: format)
+        let hasM = tokens.contains { $0.kind == .word && $0.raw == "m" }
         var found: [(term: ExpressionTerm, penalty: Int)] = []
 
         for choice in choices(for: tokens) {
@@ -66,7 +67,23 @@ public enum ExpressionAnswers {
             var parser = ExpressionParser(tokens: prepared, context: context, choices: choice.choices)
 
             if let term = parser.parse() {
-                found.append((term, choice.penalty))
+                var penalty = choice.penalty
+
+                if case let .quantity(quantity) = term.value {
+                    // A bare `m` is minutes only for a time: `3 m * 4 m` read
+                    // as minutes comes to seconds squared, which nobody meant.
+                    if hasM, choice.choices.minutes {
+                        continue
+                    }
+
+                    // A result no unit names (`8h / 30m` as seconds per
+                    // metre) is less likely than one that has a name.
+                    if !UnitAnswers.names(quantity.dimension) {
+                        penalty += 2
+                    }
+                }
+
+                found.append((term, penalty))
             }
 
             // Only worth reading the other way when a zone made it matter.
@@ -188,8 +205,14 @@ private extension Answer {
 /// How each kind of result is shown.
 struct ExpressionRows {
     let format: MomentFormat
+    let text: String
 
     func row(for term: ExpressionTerm) -> Answer? {
+        // `day` or `km/h` alone asks nothing; `day in hours` does.
+        if term.bareUnit, !term.convertedUnit {
+            return nil
+        }
+
         switch term.value {
         case .number, .percent:
             // Plain arithmetic is the calculator's row; this one is for
@@ -227,16 +250,32 @@ struct ExpressionRows {
     // MARK: Quantities
 
     /// A lone `5 km` or `5 km in miles` is the unit converter's; this row is
-    /// for sums and for units it does not know as one, such as `km/h`.
+    /// for sums and for what it cannot read: `10 km/s`, `km in miles`. A
+    /// unit alone, `km/h`, is no question at all.
     private func quantityRow(_ quantity: Quantity, term: ExpressionTerm) -> Answer? {
-        guard term.operators > 0 || (term.convertedUnit && term.composite), quantity.si.isFinite else {
+        guard quantity.si.isFinite else {
             return nil
+        }
+
+        // Alone, a quantity in one unit is the converters'. One in a unit
+        // built from others is this row's when they cannot read it.
+        if term.operators == 0 {
+            let answers = term.convertedUnit
+                ? term.composite || term.bareUnit
+                : term.composite && UnitAnswers.answers(for: text, locale: format.locale).isEmpty
+
+            guard answers else {
+                return nil
+            }
         }
 
         let value: String
         let copy: String
+        // A result no unit names, worked out from units typed, is shown in
+        // those units: `10 (km/s)^2 * 1` is 10 km²/s², not 10,000,000 m²/s².
+        let written = term.operators > 0 && !UnitAnswers.names(quantity.dimension) ? quantity.written : nil
 
-        if let target = quantity.target {
+        if let target = quantity.target ?? written {
             // Two decimals, or four figures under one: `96.56 km/h`, not the
             // `96.56064` an exact conversion carries.
             let exact = (quantity.si - target.offset) / target.factor

@@ -168,6 +168,56 @@ final class ExpressionAnswersTests: XCTestCase {
         XCTAssertTrue(rows("1.5 GB").isEmpty)
     }
 
+    func testDerivedUnitsComeOutNamed() throws {
+        let metric = "en_VE"
+        XCTAssertEqual(rows("70 kg × 9.5 m/s²", locale: metric).first?.value, "665 N")
+        XCTAssertEqual(try top("70 kg * 9.5 m/s^2 in lbf").value, "149.5 lbf")
+        XCTAssertEqual(rows("5 N * 2 m", locale: metric).first?.value, "10 J")
+        XCTAssertEqual(try top("60 W * 1 h in J").value, "216,000 J")
+        XCTAssertEqual(rows("70 kg * 9.8 m/(s^2)", locale: metric).first?.value, "686 N")
+        XCTAssertEqual(rows("70 kg * 9.8 m/(s^2)", locale: metric).first?.question, "70 kg × 9.8 m/s²")
+        // The power is the unit's: 3 (m/s)² is 3 m²/s².
+        XCTAssertEqual(rows("2 kg * 3 (m/s)^2", locale: metric).first?.value, "6 J")
+    }
+
+    func testUnitsAreValues() throws {
+        let metric = "en_VE"
+        // A unit alone is one of it, once something is asked of it.
+        XCTAssertEqual(try top("km in miles").value, "0.6214 miles")
+        XCTAssertEqual(try top("km in miles").question, "1 km")
+        XCTAssertEqual(try top("hour in seconds").value, "3,600 seconds")
+        XCTAssertEqual(rows("kg * 9.8 m/s^2", locale: metric).first?.value, "9.8 N")
+        XCTAssertTrue(rows("km").isEmpty)
+        XCTAssertTrue(rows("km/h").isEmpty)
+        XCTAssertTrue(rows("day").isEmpty)
+        // Side by side they multiply, tighter than `/`.
+        XCTAssertEqual(rows("70 kg m/s^2", locale: metric).first?.value, "70 N")
+        XCTAssertEqual(rows("1 cal / g K", locale: metric).first?.value, "4,184 m²/(s²·K)")
+        XCTAssertEqual(rows("pi m", locale: metric).first?.value, "3.14 m")
+        XCTAssertEqual(try top("((512/64) * 50000000) bytes").value, "400 MB")
+        // A `/` before a number divides values; before a unit it builds one.
+        XCTAssertEqual(try top("100 km / 20 km/hr").value, "5 hours")
+        XCTAssertEqual(rows("6 m / 2 s", locale: metric).first?.value, "10.8 km/h")
+    }
+
+    func testALoneQuantityInAUnitTheConverterLacks() throws {
+        XCTAssertEqual(rows("10 km/s", locale: "en_VE").first?.value, "36,000 km/h")
+        XCTAssertEqual(try top("10 (km/s)^2").value, "10,000,000 m²/s²")
+        // Worked out, it stays in the units typed.
+        XCTAssertEqual(try top("10 (km/s)^2 * 2").value, "20 (km/s)²")
+    }
+
+    func testAResultNoUnitMeasuresIsShownInBaseUnits() throws {
+        XCTAssertEqual(try top("2 kg * 3 m * 4 s").value, "24 kg·m·s")
+    }
+
+    func testAnMJoinedToAnotherUnitIsMetres() {
+        // Read as minutes, these come to seconds squared or a bare number.
+        XCTAssertEqual(rows("3 m * 4 m", locale: "en_VE").map(\.value), ["12 m²"])
+        XCTAssertEqual(rows("9.8 m/s² * 2 s", locale: "en_VE").map(\.value), ["70.56 km/h"])
+        XCTAssertEqual(rows("5m + 3m").map(\.value), ["8 m", "8 minutes"])
+    }
+
     func testAUnitMadeOfOthersConverts() throws {
         XCTAssertEqual(try top("60 mph in km/h").value, "96.56 km/h")
         XCTAssertEqual(try top("60 mph in km/h").copyText, "96.56 km/h")
