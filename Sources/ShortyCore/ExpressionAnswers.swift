@@ -59,6 +59,7 @@ public enum ExpressionAnswers {
         }
 
         let context = ExpressionContext(text: text, format: format)
+        let hasM = tokens.contains { $0.kind == .word && $0.raw == "m" }
         var found: [(term: ExpressionTerm, penalty: Int)] = []
 
         for choice in choices(for: tokens) {
@@ -66,7 +67,23 @@ public enum ExpressionAnswers {
             var parser = ExpressionParser(tokens: prepared, context: context, choices: choice.choices)
 
             if let term = parser.parse() {
-                found.append((term, choice.penalty))
+                var penalty = choice.penalty
+
+                if case let .quantity(quantity) = term.value {
+                    // A bare `m` is minutes only for a time: `3 m * 4 m` read
+                    // as minutes comes to seconds squared, which nobody meant.
+                    if hasM, choice.choices.minutes {
+                        continue
+                    }
+
+                    // A result no unit names (`8h / 30m` as seconds per
+                    // metre) is less likely than one that has a name.
+                    if !UnitAnswers.names(quantity.dimension) {
+                        penalty += 2
+                    }
+                }
+
+                found.append((term, penalty))
             }
 
             // Only worth reading the other way when a zone made it matter.

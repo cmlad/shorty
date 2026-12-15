@@ -565,12 +565,35 @@ extension ExpressionParser {
 
         if token.text == "m" {
             // `M` is never minutes, and `mo`'s lower case is the one taken.
-            guard token.raw == "m", choices.minutes else {
+            guard token.raw == "m", choices.minutes, !inUnitChain else {
                 return nil
             }
         }
 
+        // `W` is watts.
+        if token.raw == "W" {
+            return nil
+        }
+
         return unit
+    }
+
+    /// Whether the token at the cursor is joined to another unit, as `m` is
+    /// in `m/s²` and `kg·m`, where it can only be metres.
+    var inUnitChain: Bool {
+        func joins(_ token: ExpressionToken?) -> Bool {
+            guard let token else {
+                return false
+            }
+
+            return token.isSymbol("/") || token.isSymbol("*") || token.isWord("per")
+        }
+
+        let before = tokens[safe: index - 1]
+        let after = tokens[safe: index + 1]
+        let joinsBefore = joins(before) && tokens[safe: index - 2]?.kind == .word
+        let joinsAfter = (joins(after) && tokens[safe: index + 2]?.kind == .word) || (after?.isSymbol("^") ?? false)
+        return joinsBefore || joinsAfter
     }
 
     /// The words that may name a zone, up to the next keyword or symbol, with

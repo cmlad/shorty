@@ -168,6 +168,25 @@ final class ExpressionAnswersTests: XCTestCase {
         XCTAssertTrue(rows("1.5 GB").isEmpty)
     }
 
+    func testDerivedUnitsComeOutNamed() throws {
+        let metric = "en_VE"
+        XCTAssertEqual(rows("70 kg × 9.5 m/s²", locale: metric).first?.value, "665 N")
+        XCTAssertEqual(try top("70 kg * 9.5 m/s^2 in lbf").value, "149.5 lbf")
+        XCTAssertEqual(rows("5 N * 2 m", locale: metric).first?.value, "10 J")
+        XCTAssertEqual(try top("60 W * 1 h in J").value, "216,000 J")
+    }
+
+    func testAResultNoUnitMeasuresIsShownInBaseUnits() throws {
+        XCTAssertEqual(try top("2 kg * 3 m * 4 s").value, "24 kg·m·s")
+    }
+
+    func testAnMJoinedToAnotherUnitIsMetres() {
+        // Read as minutes, these come to seconds squared or a bare number.
+        XCTAssertEqual(rows("3 m * 4 m", locale: "en_VE").map(\.value), ["12 m²"])
+        XCTAssertEqual(rows("9.8 m/s² * 2 s", locale: "en_VE").map(\.value), ["70.56 km/h"])
+        XCTAssertEqual(rows("5m + 3m").map(\.value), ["8 m", "8 minutes"])
+    }
+
     func testAUnitMadeOfOthersConverts() throws {
         XCTAssertEqual(try top("60 mph in km/h").value, "96.56 km/h")
         XCTAssertEqual(try top("60 mph in km/h").copyText, "96.56 km/h")
