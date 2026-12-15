@@ -14,6 +14,9 @@ final class CommandPalettePanelController: NSObject, ShortyBoxContent, NSTextFie
         static let searchFontSize: CGFloat = 18
         static let resultTopSpacing: CGFloat = 6
         static let rowSpacing: CGFloat = 2
+        /// Between the answers and the commands under them, room for the
+        /// line that sets the two apart.
+        static let sectionSpacing: CGFloat = 13
         static let topOffsetRatio: CGFloat = 0.20
         static let bottomMargin: CGFloat = 20
     }
@@ -458,10 +461,11 @@ final class CommandPalettePanelController: NSObject, ShortyBoxContent, NSTextFie
     }
 
     /// A list can name the row it opens on, as Time does with the local zone.
-    /// Typing overrides it: then the best match is what you asked for.
+    /// Typing overrides it: then the best match is what you asked for, and a
+    /// guessed answer leaves `return` to the command under it.
     private func openingSelectionIndex(query: String) -> Int {
         guard query.isEmpty, let index = entries.firstIndex(where: \.opensSelected) else {
-            return 0
+            return CommandCatalog.typedSelection(in: entries)
         }
 
         return index
@@ -549,7 +553,14 @@ final class CommandPalettePanelController: NSObject, ShortyBoxContent, NSTextFie
             view.removeFromSuperview()
         }
 
+        // The divider is the one view that is not arranged.
+        for view in stackView.subviews {
+            view.removeFromSuperview()
+        }
+
         icons.prepare(entries.compactMap(\.iconPath))
+
+        let firstCommand = firstCommandIndex
 
         for (index, pair) in zip(entries, rowHeights).enumerated() {
             let row = CommandPaletteEntryRowView(
@@ -563,7 +574,39 @@ final class CommandPalettePanelController: NSObject, ShortyBoxContent, NSTextFie
                 row.widthAnchor.constraint(equalTo: stackView.widthAnchor),
                 row.heightAnchor.constraint(equalToConstant: pair.1),
             ])
+
+            if index + 1 == firstCommand {
+                stackView.setCustomSpacing(Metrics.sectionSpacing, after: row)
+                addSectionDivider(below: row)
+            }
         }
+    }
+
+    /// The answers lead and the commands follow. Set apart so a guess at the
+    /// top never reads as one of the commands, which are still there under it.
+    private var firstCommandIndex: Int? {
+        guard entries.first?.layout == .result else {
+            return nil
+        }
+
+        return entries.firstIndex { $0.layout != .result }
+    }
+
+    /// A hairline in the gap under the last answer. Not an arranged view, so
+    /// the stack keeps exactly one view per entry.
+    private func addSectionDivider(below row: NSView) {
+        let divider = NSView()
+        divider.wantsLayer = true
+        divider.layer?.backgroundColor = NSColor(calibratedWhite: 1, alpha: 0.08).cgColor
+        divider.translatesAutoresizingMaskIntoConstraints = false
+        stackView.addSubview(divider)
+
+        NSLayoutConstraint.activate([
+            divider.leadingAnchor.constraint(equalTo: stackView.leadingAnchor, constant: Metrics.horizontalPadding),
+            divider.trailingAnchor.constraint(equalTo: stackView.trailingAnchor, constant: -Metrics.horizontalPadding),
+            divider.heightAnchor.constraint(equalToConstant: 1),
+            divider.centerYAnchor.constraint(equalTo: row.bottomAnchor, constant: Metrics.sectionSpacing / 2),
+        ])
     }
 
     private func moveSelection(by offset: Int) {
@@ -728,8 +771,12 @@ final class CommandPalettePanelController: NSObject, ShortyBoxContent, NSTextFie
             return
         }
 
+        let sectionGap = firstCommandIndex.map { selectedIndex >= $0 } == true
+            ? Metrics.sectionSpacing - Metrics.rowSpacing
+            : 0
         let rowTop = rowHeights.prefix(selectedIndex).reduce(CGFloat(0), +)
             + CGFloat(selectedIndex) * Metrics.rowSpacing
+            + sectionGap
         let rowBottom = rowTop + rowHeights[selectedIndex]
         let viewport = scrollView.contentView.bounds
         var offset = viewport.origin.y
@@ -1022,7 +1069,8 @@ private final class CommandPaletteEntryRowView: NSView {
             value: entry.title,
             note: entry.detail,
             alignment: .left,
-            isSelected: isSelected
+            isSelected: isSelected,
+            dimsSyntax: true
         )
         let answer = Self.resultColumn(
             value: entry.trailing ?? "",
@@ -1066,13 +1114,23 @@ private final class CommandPaletteEntryRowView: NSView {
         value: String,
         note: String?,
         alignment: NSTextAlignment,
-        isSelected: Bool
+        isSelected: Bool,
+        dimsSyntax: Bool = false
     ) -> NSStackView {
         let valueField = NSTextField(labelWithString: value)
         valueField.font = .systemFont(ofSize: Metrics.resultValueFontSize, weight: .semibold)
         valueField.textColor = isSelected ? .labelColor : .secondaryLabelColor
         valueField.alignment = alignment
         valueField.lineBreakMode = .byTruncatingTail
+
+        if dimsSyntax {
+            valueField.attributedStringValue = syntaxDimmed(
+                value,
+                font: valueField.font,
+                color: valueField.textColor ?? .labelColor,
+                alignment: alignment
+            )
+        }
 
         let column = NSStackView(views: [valueField])
         column.orientation = .vertical
@@ -1091,6 +1149,45 @@ private final class CommandPaletteEntryRowView: NSView {
 
         return column
     }
+
+    /// The values in full colour and the syntax between them faded, as a sum
+    /// is read: `(12:00 PM → now) × 100 km/h` leads the eye to the numbers.
+    /// Faded are parentheses, operators standing between values, and the
+    /// joining words; a slash or minus inside `km/h` or `-5` is part of the
+    /// value and stays.
+    private static func syntaxDimmed(
+        _ text: String,
+        font: NSFont?,
+        color: NSColor,
+        alignment: NSTextAlignment
+    ) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = alignment
+        paragraph.lineBreakMode = .byTruncatingTail
+
+        var base: [NSAttributedString.Key: Any] = [.foregroundColor: color, .paragraphStyle: paragraph]
+        base[.font] = font
+        let styled = NSMutableAttributedString(string: text, attributes: base)
+        let nsText = text as NSString
+
+        for pattern in syntaxPatterns {
+            for match in pattern.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
+                styled.addAttribute(.foregroundColor, value: NSColor.tertiaryLabelColor, range: match.range)
+            }
+        }
+
+        return styled
+    }
+
+    private static let syntaxPatterns: [NSRegularExpression] = [
+        // Parentheses, the symbols that only ever join values, and a comma
+        // between arguments (`max(2, 3)`), not the one grouping `1,234`.
+        #"[()×÷→^!]|,(?=\s)"#,
+        // An operator standing alone between spaces: `5 - 3`, not `UTC-8`.
+        #"(?<=\s)[-−+*/<>=≤≥≠]+(?=\s)"#,
+        // The joining words; `in` after a number is inches, a value.
+        #"(?i)\b(?:to|as|into|of|off|per|and|or|not)\b|(?<![0-9]\s)\bin\b"#,
+    ].map { try! NSRegularExpression(pattern: $0) }
 
     /// Name on top, where it is read first, and the path under it in full.
     /// Half a search for `README` comes back with the same name every time,

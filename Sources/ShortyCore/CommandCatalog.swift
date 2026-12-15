@@ -81,6 +81,9 @@ public struct CommandEntry: Equatable, Identifiable, Sendable {
     /// The row its list opens on. Time marks the local zone: the list is
     /// about elsewhere, but you read it from where you are.
     public let opensSelected: Bool
+    /// An answer that is only a guess (`e`, `9:15`, `5m`): shown, but it
+    /// does not take `return` from a command listed under it.
+    public let isTentative: Bool
 
     public init(
         id: String,
@@ -95,8 +98,10 @@ public struct CommandEntry: Equatable, Identifiable, Sendable {
         trailing: String? = nil,
         trailingDetail: String? = nil,
         symbolName: String? = nil,
-        layout: CommandEntryLayout = .compact
+        layout: CommandEntryLayout = .compact,
+        isTentative: Bool = false
     ) {
+        self.isTentative = isTentative
         self.id = id
         self.title = title
         self.detail = detail
@@ -146,22 +151,25 @@ public struct CommandEntry: Equatable, Identifiable, Sendable {
     }
 }
 
-/// Everything the command box can offer: live conversions of what you typed,
-/// plus the actions Shorty can run. With an empty query it lists the actions,
-/// so the box is browsable instead of guesswork.
+/// Everything the command box can offer: what it worked out from the typed
+/// text, then the actions Shorty can run that match it. With an empty query it
+/// lists the actions, so the box is browsable instead of guesswork.
+///
+/// An answer never replaces the commands: a guess that reads `e` as Euler's
+/// number still leaves `Caffeinate` one arrow press away.
 public enum CommandCatalog {
     public static func rootEntries(
         query: String,
         now: Date = Date(),
         localTimeZone: TimeZone = .current,
+        locale: Locale = .current,
         settings: CommandBoxSettings = .default,
         historyCount: Int = 0,
         snippetGroups: [SnippetGroup] = [],
         keepAwake: Bool = false,
         screenCount: Int = 1,
         applications: [InstalledApplication] = [],
-        applicationOpens: [String: Int] = [:],
-        transformers: [CommandTransformer] = CommandTransformerEngine.defaultTransformers
+        applicationOpens: [String: Int] = [:]
     ) -> [CommandEntry] {
         let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let actions = actionEntries(
@@ -176,11 +184,11 @@ public enum CommandCatalog {
             applicationOpens: applicationOpens
         )
 
-        return resultEntries(
+        return answerEntries(
             query: normalizedQuery,
             now: now,
             localTimeZone: localTimeZone,
-            transformers: transformers
+            locale: locale
         )
             + cappingApplications(matching(actions, query: normalizedQuery))
     }
@@ -209,76 +217,43 @@ public enum CommandCatalog {
         matching(list, query: query.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// Conversions of the typed text, such as an epoch timestamp or a size.
-    /// These stay driven by the input rather than living in a group.
-    private static func resultEntries(
+    /// What the typed text works out to, as rows that read like a sum.
+    private static func answerEntries(
         query: String,
         now: Date,
         localTimeZone: TimeZone,
-        transformers: [CommandTransformer]
+        locale: Locale
     ) -> [CommandEntry] {
-        guard !query.isEmpty else {
-            return []
-        }
-
-        return dateEntry(for: query, now: now, localTimeZone: localTimeZone)
-            + calculatorEntry(for: query)
-            + CommandTransformerEngine.evaluate(query, transformers: transformers, now: now)
-            .filter(\.isComplete)
-            .compactMap { evaluation in
-                guard let text = evaluation.resultText else {
-                    return nil
-                }
-
-                return CommandEntry(
-                    id: "result:\(evaluation.transformerName)",
-                    title: evaluation.transformerName,
-                    detail: text,
-                    action: .copyText(text)
+        AnswerEngine.answers(for: query, now: now, localTimeZone: localTimeZone, locale: locale)
+            .enumerated()
+            .map { index, answer in
+                CommandEntry(
+                    id: "answer.\(index).\(answer.kind.rawValue)",
+                    title: answer.question,
+                    detail: answer.questionDetail,
+                    action: .copyText(answer.copyText),
+                    trailing: answer.value,
+                    trailingDetail: answer.valueDetail,
+                    layout: .result,
+                    isTentative: answer.confidence <= tentativeConfidence
                 )
             }
     }
 
-    /// The answer to what was typed, when it is arithmetic. Shown grouped for
-    /// reading; what lands on the pasteboard has no commas in it, since a
-    /// comma pasted into a spreadsheet is not a number.
-    /// Date arithmetic: `now - 1h in pst`, `today + 3d`, `2026-12-25 - now`.
-    private static func dateEntry(
-        for query: String,
-        now: Date,
-        localTimeZone: TimeZone
-    ) -> [CommandEntry] {
-        guard let result = DateExpression.evaluate(query, now: now, localTimeZone: localTimeZone) else {
-            return []
+    /// Answers this unsure are guesses: a constant, a clock or a bare `m`
+    /// alone, each as often the start of a search.
+    static let tentativeConfidence = 50
+
+    /// The row `return` acts on as you type: the first, unless it is a
+    /// guess with a command under it. `e` shows Euler's number, and `return`
+    /// still opens what `e` was the start of.
+    public static func typedSelection(in entries: [CommandEntry]) -> Int {
+        guard entries.first?.isTentative == true,
+              let command = entries.firstIndex(where: { $0.layout != .result }) else {
+            return 0
         }
 
-        return [
-            CommandEntry(
-                id: "result:date",
-                title: query.trimmingCharacters(in: .whitespacesAndNewlines),
-                detail: result.base,
-                action: .copyText(result.value),
-                trailing: result.value,
-                trailingDetail: result.valueDetail,
-                layout: .result
-            ),
-        ]
-    }
-
-    private static func calculatorEntry(for query: String) -> [CommandEntry] {
-        guard Calculator.isWorthEvaluating(query), let value = Calculator.evaluate(query) else {
-            return []
-        }
-
-        return [
-            CommandEntry(
-                id: "result:calculator",
-                title: query.trimmingCharacters(in: .whitespacesAndNewlines),
-                action: .copyText(Calculator.plain(value)),
-                trailing: Calculator.display(value),
-                layout: .result
-            ),
-        ]
+        return command
     }
 
     private static func actionEntries(
@@ -499,7 +474,7 @@ public enum CommandCatalog {
     /// Found zones say where they are, since a city alone leaves `Cordoba` in
     /// Spain and `Cordoba` in Argentina looking identical.
     private static func foundZoneEntry(_ match: TimeZoneMatch, now: Date) -> CommandEntry {
-        let text = CommandTransformerEngine.currentTime(in: match.timeZone, now: now)
+        let text = ZoneClock.currentTime(in: match.timeZone, now: now)
         let place = placeLabel(for: match.timeZone, now: now, titled: match.city)
 
         return CommandEntry(
@@ -509,7 +484,7 @@ public enum CommandCatalog {
             action: .copyText(text),
             keywords: [match.timeZone.identifier, match.country].compactMap { $0 },
             marker: TimeZoneLocations.marker(for: match.timeZone, at: now),
-            trailing: CommandTransformerEngine.wallClock(now, in: match.timeZone),
+            trailing: ZoneClock.wallClock(now, in: match.timeZone),
             layout: .detailed
         )
     }
@@ -529,7 +504,7 @@ public enum CommandCatalog {
     }
 
     private static func placeLabel(for timeZone: TimeZone, now: Date, titled title: String) -> String {
-        let offset = CommandTransformerEngine.utcOffsetLabel(of: timeZone, at: now)
+        let offset = ZoneClock.utcOffsetLabel(of: timeZone, at: now)
         let city = TimeZoneResolver.cityLabel(for: timeZone)
         let country = TimeZoneDirectory.countryName(for: timeZone.identifier)
         // The city is named only when the row is not already called that:
@@ -570,7 +545,7 @@ public enum CommandCatalog {
         // Shown in the order the config lists them, and in the same shape as
         // a zone the search finds: one list, one kind of row.
         return zones.map { zone in
-            let text = CommandTransformerEngine.currentTime(in: zone.timeZone, now: now)
+            let text = ZoneClock.currentTime(in: zone.timeZone, now: now)
 
             return CommandEntry(
                 id: "time.\(zone.label)",
@@ -583,7 +558,7 @@ public enum CommandCatalog {
                 keywords: searchTerms(for: zone.timeZone),
                 marker: TimeZoneLocations.marker(for: zone.timeZone, at: now),
                 opensSelected: zone.timeZone.identifier == localTimeZone.identifier,
-                trailing: CommandTransformerEngine.wallClock(now, in: zone.timeZone),
+                trailing: ZoneClock.wallClock(now, in: zone.timeZone),
                 layout: .detailed
             )
         }
