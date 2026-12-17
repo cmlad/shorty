@@ -506,11 +506,15 @@ every build, so macOS treats each reinstall as a different app and drops its
 Accessibility approval. Creating one local signing identity keeps the signature
 stable and the approval with it.
 
-Make the identity once, in Keychain Access:
+Make the identity once:
 
-1. `Keychain Access > Certificate Assistant > Create a Certificate…`
-2. Name `Shorty Local Signing`, Identity Type `Self Signed Root`, Certificate
-   Type `Code Signing`, then create it.
+```bash
+Packaging/make-signing-identity.sh
+```
+
+It creates a self-signed `Code Signing` certificate named `Shorty Local
+Signing` in the login keychain and lets `codesign` use its key. Rerunning it
+does nothing once the identity exists.
 
 `build-app.sh` picks it up automatically on the next build. Use another name by
 setting `SHORTY_SIGN_IDENTITY`. With no identity present the build still works,

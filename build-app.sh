@@ -56,7 +56,7 @@ if command -v codesign >/dev/null 2>&1; then
   else
     codesign --force --sign - "${APP_DIR}" >/dev/null 2>&1 || true
     echo "Signed ad-hoc: identity '${SIGN_IDENTITY}' not found." >&2
-    echo "Accessibility approval will reset on each reinstall. See README > Signing." >&2
+    echo "Accessibility approval will reset on each reinstall. Run Packaging/make-signing-identity.sh once to fix." >&2
   fi
 fi
 
