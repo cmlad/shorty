@@ -712,10 +712,12 @@ public final class WindowSwitcherEventTap {
         }
 
         if type == .flagsChanged {
+            // The release still reaches the app in front: it types nothing,
+            // and an app tracking held modifiers (cTerm's cmd-hold hints)
+            // would otherwise think they are still down.
             if isSwitching, !holdFlags.isEmpty, !event.flags.contains(holdFlags) {
                 isSwitching = false
                 enqueue(.commandReleased, event: event)
-                return nil
             }
 
             return Unmanaged.passUnretained(event)
