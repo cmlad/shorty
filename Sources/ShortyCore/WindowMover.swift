@@ -490,16 +490,23 @@ public final class WindowMover {
             return candidates
         }
 
-        let scoredCandidates = candidates.map { candidate in
-            (candidate: candidate, score: visibleWindowMatchScore(candidate.window, visibleFrame: visibleFrame))
+        let scoredCandidates = candidates.enumerated().map { index, candidate in
+            (
+                candidate: candidate,
+                index: index,
+                score: visibleWindowMatchScore(candidate.window, visibleFrame: visibleFrame)
+            )
         }
         let visibleCandidates = scoredCandidates.filter { $0.score > 0.2 }
         let prioritized = visibleCandidates.isEmpty ? scoredCandidates : visibleCandidates
 
         return prioritized
             .sorted { first, second in
+                // Two windows with the same frame score the same. The
+                // candidates arrive best first (the focused window before the
+                // app's other windows), so keep that order on a tie.
                 if first.score == second.score {
-                    return first.candidate.source < second.candidate.source
+                    return first.index < second.index
                 }
 
                 return first.score > second.score
