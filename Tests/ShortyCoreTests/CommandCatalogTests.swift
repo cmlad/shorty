@@ -154,14 +154,21 @@ final class CommandCatalogTests: XCTestCase {
     func testAGuessedAnswerLeavesReturnToTheCommandUnderIt() {
         let guess = root("e")
         XCTAssertEqual(guess.first?.trailing, "2.7182818285")
-        XCTAssertEqual(guess[CommandCatalog.typedSelection(in: guess)].layout, .compact)
+        XCTAssertEqual(guess[CommandCatalog.typedSelection(in: guess, query: "e")].layout, .compact)
 
         let sure = root("now")
-        XCTAssertEqual(CommandCatalog.typedSelection(in: sure), 0)
+        XCTAssertEqual(CommandCatalog.typedSelection(in: sure, query: "now"), 0)
+
+        // A command named exactly what was typed takes `return` over a sure
+        // answer: `time` shows the clock, but opens the Time command.
+        let time = root(" Time ")
+        XCTAssertEqual(time.first?.trailing, sure.first?.trailing)
+        XCTAssertEqual(time[CommandCatalog.typedSelection(in: time, query: " Time ")].title, "Time")
+        XCTAssertEqual(CommandCatalog.typedSelection(in: root("current time"), query: "current time"), 0)
 
         let alone = root("sqrt 2")
         XCTAssertEqual(alone.count, 1)
-        XCTAssertEqual(CommandCatalog.typedSelection(in: alone), 0)
+        XCTAssertEqual(CommandCatalog.typedSelection(in: alone, query: "sqrt 2"), 0)
     }
 
     func testFiltersByTitleAndKeyword() {

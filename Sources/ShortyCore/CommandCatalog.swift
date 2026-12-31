@@ -249,8 +249,17 @@ public enum CommandCatalog {
 
     /// The row `return` acts on as you type: the first, unless it is a
     /// guess with a command under it. `e` shows Euler's number, and `return`
-    /// still opens what `e` was the start of.
-    public static func typedSelection(in entries: [CommandEntry]) -> Int {
+    /// still opens what `e` was the start of. A command named exactly what
+    /// was typed always takes it: `time` shows the clock, `return` opens Time.
+    public static func typedSelection(in entries: [CommandEntry], query: String) -> Int {
+        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if !typed.isEmpty, let named = entries.firstIndex(where: {
+            $0.layout != .result && $0.title.caseInsensitiveCompare(typed) == .orderedSame
+        }) {
+            return named
+        }
+
         guard entries.first?.isTentative == true,
               let command = entries.firstIndex(where: { $0.layout != .result }) else {
             return 0

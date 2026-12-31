@@ -526,7 +526,7 @@ final class CommandPalettePanelController: NSObject, ShortyBoxContent, NSTextFie
     /// guessed answer leaves `return` to the command under it.
     private func openingSelectionIndex(query: String) -> Int {
         guard query.isEmpty, let index = entries.firstIndex(where: \.opensSelected) else {
-            return CommandCatalog.typedSelection(in: entries)
+            return CommandCatalog.typedSelection(in: entries, query: query)
         }
 
         return index
