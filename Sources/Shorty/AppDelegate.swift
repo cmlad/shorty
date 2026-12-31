@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let shortcutsHeaderItem = NSMenuItem(title: "Shortcuts", action: nil, keyEquivalent: "")
     private let emptyShortcutsItem = NSMenuItem(title: "No shortcuts loaded", action: nil, keyEquivalent: "")
     private let keepAwakeItem = NSMenuItem(title: "Caffeinate", action: nil, keyEquivalent: "")
+    private let keepAwakeDurationView = KeepAwakeDurationView()
+    private let invertScrollingItem = NSMenuItem(title: "Invert Mouse Scrolling", action: nil, keyEquivalent: "")
     private let launchAtLoginItem = NSMenuItem(title: "Launch at Login", action: nil, keyEquivalent: "")
     private var dynamicShortcutItems: [NSMenuItem] = []
     let box = ShortyBoxController()
@@ -203,6 +205,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         keepAwakeItem.action = #selector(toggleKeepAwake)
         keepAwakeItem.target = self
         menu.addItem(keepAwakeItem)
+
+        keepAwakeDurationView.onPick = { [weak self] duration in
+            self?.setKeepAwake(duration)
+        }
+        let durationItem = NSMenuItem()
+        durationItem.view = keepAwakeDurationView
+        menu.addItem(durationItem)
         menu.addItem(.separator())
 
         let windowsItem = NSMenuItem(
@@ -231,6 +240,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(revealItem)
 
         menu.addItem(.separator())
+
+        invertScrollingItem.action = #selector(toggleMouseScrollInversion)
+        invertScrollingItem.target = self
+        menu.addItem(invertScrollingItem)
 
         launchAtLoginItem.action = #selector(toggleLaunchAtLogin)
         launchAtLoginItem.target = self
@@ -411,20 +424,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 configuration: NSWorkspace.OpenConfiguration()
             )
 
-        case let .setKeepAwake(active):
-            controller.setKeepAwake(active)
-            updateStatusIcon()
-
+        case let .setKeepAwake(duration):
+            setKeepAwake(duration)
         }
     }
 
     @objc
     private func toggleKeepAwake() {
-        controller.setKeepAwake(!controller.isKeepAwakeActive)
+        setKeepAwake(controller.keepAwakeDuration == nil ? .indefinite : nil)
+    }
+
+    private func setKeepAwake(_ duration: KeepAwakeDuration?) {
+        controller.setKeepAwake(duration)
         updateStatusIcon()
     }
 
+    @objc
+    private func toggleMouseScrollInversion() {
+        controller.toggleMouseScrollInversion()
+    }
+
     func menuWillOpen(_ menu: NSMenu) {
+        invertScrollingItem.state = controller.isMouseScrollInverted ? .on : .off
         updateLaunchAtLoginItem()
     }
 
@@ -495,8 +516,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// not, which says the same thing as the tick in the menu below it. A
     /// config that failed to load adds a warning badge on top of either.
     private func updateStatusIcon() {
-        let active = controller.isKeepAwakeActive
+        let duration = controller.keepAwakeDuration
+        let active = duration != nil
         keepAwakeItem.state = active ? .on : .off
+        keepAwakeItem.title = controller.keepAwakeEndText.map { "Caffeinate until \($0)" } ?? "Caffeinate"
+        keepAwakeDurationView.duration = duration
 
         guard let button = statusItem?.button else {
             return
@@ -645,7 +669,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         palette.rootData = CommandRootData(
             historyCount: controller.clipboardItemCount(),
-            keepAwake: controller.isKeepAwakeActive,
+            keepAwake: controller.keepAwakeDuration,
             windowHotKeys: controller.loadedBindings.windowMoves,
             applications: applicationIndex.current(),
             applicationOpens: recentApps.opens()

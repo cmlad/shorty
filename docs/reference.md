@@ -8,6 +8,7 @@ Everything Shorty does, and every option. New here? Start with the [README](../R
 - [Clipboard Manager + Snippets](#clipboard-manager--snippets)
 - [Windows](#windows)
 - [Scratch Pad](#scratch-pad)
+- [Mouse](#mouse)
 - [Caffeinate](#caffeinate)
 - [Menu Bar](#menu-bar)
 
@@ -469,6 +470,31 @@ formatting from wherever it came from. It is kept across restarts, but it is
 one page and not a note: copying out does not clear it, and nothing is
 versioned. The footer counts lines, words and characters.
 
+## Mouse
+
+macOS uses one `Natural scrolling` setting for the trackpad and the mouse.
+Shorty can reverse the mouse wheel on its own, so each scrolls the way you
+expect. Pick `Invert Mouse Scrolling` in the menu bar, or set it in the config:
+
+```yaml
+mouse:
+  invert-scrolling: on
+```
+
+| Value | Reverses |
+| --- | --- |
+| `off` (default) | Nothing |
+| `on` | Both directions |
+| `vertical` | Up and down only |
+| `horizontal` | Left and right only, including `shift` with the wheel |
+
+The menu choice is kept across restarts and wins over the config until you
+change `invert-scrolling` while Shorty is running.
+
+The wheel ends up opposite to whatever `Natural scrolling` is set to, so set
+that the way you like your trackpad. A Magic Mouse scrolls by touch, like a
+trackpad, and is not reversed. This needs Accessibility access.
+
 ## Caffeinate
 
 `Caffeinate`, in the menu bar or the command box, holds off idle sleep while
@@ -477,12 +503,18 @@ is on, the menu bar cup fills with coffee and steams, and the command box shows
 a green dot beside it. It ends when Shorty quits, so a forgotten Caffeinate
 never outlives the app.
 
+It runs until you turn it off. To set a limit, pick `1h`, `4h` or `8h` under it
+in the menu, or type any time up to 30 days in the command box, such as
+`caffeinate 15m` or `caffeinate 2h30m`. The menu then shows when it ends. Pick
+`Caffeinate` again to stop early. Closing the lid still puts the Mac to sleep.
+
 ## Menu Bar
 
 The menu shows status, config path, and loaded shortcuts, plus `Caffeinate`,
-`Show Windows`, `Reload Config`, `Reveal Config`, `Launch at Login`, `Open
-Accessibility Settings`, and `Quit`. Long lines are shortened in the middle so
-one path cannot stretch the menu; hover for the full text.
+`Show Windows`, `Reload Config`, `Reveal Config`, `Invert Mouse Scrolling`,
+`Launch at Login`, `Open Accessibility Settings`, and `Quit`. Long lines are
+shortened in the middle so one path cannot stretch the menu; hover for the full
+text.
 
 The install command puts Shorty in `/Applications`, or `~/Applications` when it
 cannot write there, and the first launch turns on `Launch at Login`. Turning it

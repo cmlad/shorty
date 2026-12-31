@@ -6,7 +6,7 @@ import ShortyCore
 struct CommandRootData {
     /// Only the entry count is shown; the picker does the browsing.
     var historyCount = 0
-    var keepAwake = false
+    var keepAwake: KeepAwakeDuration?
     /// Bound window keys, shown beside the Window rows.
     var windowHotKeys: [WindowMoveBinding: KeyCombo] = [:]
     /// The apps installed on the machine, supplied by the app so the scan is
@@ -1046,9 +1046,9 @@ private final class CommandPaletteEntryRowView: NSView {
                 chevronField.centerYAnchor.constraint(equalTo: centerYAnchor),
                 chevronField.widthAnchor.constraint(equalToConstant: Metrics.chevronWidth),
             ])
-        } else if case let .setKeepAwake(enabling) = entry.action {
+        } else if case let .setKeepAwake(duration) = entry.action {
             let dotSize: CGFloat = 7
-            let isOn = !enabling
+            let isOn = duration == nil
             let dot = NSView()
             dot.wantsLayer = true
             dot.layer?.cornerRadius = dotSize / 2
@@ -1124,8 +1124,8 @@ private final class CommandPaletteEntryRowView: NSView {
     }
 
     private static func compactIcon(for entry: CommandEntry) -> NSImage? {
-        if case let .setKeepAwake(enabling) = entry.action {
-            return StatusIcon.cup(filled: !enabling)
+        if case let .setKeepAwake(duration) = entry.action {
+            return StatusIcon.cup(filled: duration == nil)
         }
 
         return entry.symbolName.flatMap(compactSymbol)

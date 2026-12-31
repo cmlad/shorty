@@ -7,7 +7,7 @@ public enum CommandAction: Equatable, Sendable {
     case copyText(String)
     case moveWindow(WindowMoveCommand)
     /// Stop the machine sleeping, or let it again.
-    case setKeepAwake(Bool)
+    case setKeepAwake(KeepAwakeDuration?)
     /// Open an app by bundle path, or bring it forward when it is running.
     case openApplication(path: String)
     /// Open a file in whatever usually opens it.
@@ -167,7 +167,7 @@ public enum CommandCatalog {
         settings: CommandBoxSettings = .default,
         historyCount: Int = 0,
         snippetGroups: [SnippetGroup] = [],
-        keepAwake: Bool = false,
+        keepAwake: KeepAwakeDuration? = nil,
         screenCount: Int = 1,
         windowHotKeys: [WindowMoveBinding: KeyCombo] = [:],
         applications: [InstalledApplication] = [],
@@ -185,7 +185,11 @@ public enum CommandCatalog {
             windowHotKeys: windowHotKeys,
             applications: applications,
             applicationOpens: applicationOpens
-        )
+        ) + (normalizedQuery.isEmpty ? [] : KeepAwakeDuration.presets.compactMap(timedKeepAwakeEntry))
+
+        if let entry = KeepAwakeDuration.typed(in: normalizedQuery).flatMap(timedKeepAwakeEntry) {
+            return [entry]
+        }
 
         return answerEntries(
             query: normalizedQuery,
@@ -265,7 +269,7 @@ public enum CommandCatalog {
         settings: CommandBoxSettings,
         historyCount: Int,
         snippetGroups: [SnippetGroup],
-        keepAwake: Bool,
+        keepAwake: KeepAwakeDuration?,
         screenCount: Int,
         windowHotKeys: [WindowMoveBinding: KeyCombo],
         applications: [InstalledApplication] = [],
@@ -323,12 +327,24 @@ public enum CommandCatalog {
             CommandEntry(
                 id: "keep-awake",
                 title: "Caffeinate",
-                detail: keepAwake ? "Let the Mac sleep" : "Keep the Mac awake",
-                action: .setKeepAwake(!keepAwake),
+                detail: keepAwake == nil ? "Keep the Mac awake" : "Let the Mac sleep",
+                action: .setKeepAwake(keepAwake == nil ? .indefinite : nil),
                 keywords: ["caffeine", "caffeinate", "decaffeinate", "keep", "sleep", "awake", "insomnia", "screensaver"],
-                symbolName: keepAwake ? "cup.and.saucer.fill" : "cup.and.saucer"
+                symbolName: keepAwake == nil ? "cup.and.saucer" : "cup.and.saucer.fill"
             ),
         ]
+    }
+
+    private static func timedKeepAwakeEntry(_ duration: KeepAwakeDuration) -> CommandEntry? {
+        duration.spelled.map { spelled in
+            CommandEntry(
+                id: "keep-awake.\(spelled)",
+                title: "Caffeinate for \(spelled)",
+                detail: "Keep the Mac awake",
+                action: .setKeepAwake(duration),
+                symbolName: "cup.and.saucer"
+            )
+        }
     }
 
     /// One row per app, labelled with where it was found so two apps of the

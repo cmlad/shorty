@@ -42,6 +42,11 @@ hotkeys:
     full-screen-left: off
     full-screen-right: off
 
+# Reverse the mouse wheel and leave the trackpad alone. `on` reverses both
+# directions; `vertical` or `horizontal` reverses just that one.
+mouse:
+  invert-scrolling: off
+
 shortcuts:
   bundle-and-title-regex:
     hotkey: cmd+option+1

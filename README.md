@@ -96,7 +96,7 @@ hotkeys:
 
 ### Caffeinate: keep the Mac awake
 
-Leaving a coding agent working through a long session? Turn on `Caffeinate` from the menu bar or the command box and the Mac won't sleep halfway through; the screen still turns off as usual. The cup in the menu bar tells you which it is.
+Leaving a coding agent working through a long session? Turn on `Caffeinate` from the menu bar or the command box and the Mac won't sleep halfway through; the screen still turns off as usual. It stays on until you turn it off, or for as long as you say: pick 1, 4 or 8 hours in the menu, or type `caffeinate 2h30m` in the command box. The cup in the menu bar tells you which it is.
 
 <table align="center">
   <tr>
@@ -113,6 +113,7 @@ Leaving a coding agent working through a long session? Turn on `Caffeinate` from
 
 - **Scratch pad**: a plain-text page to clean up text before it goes anywhere. Open it from the command box, or send a clipboard entry to it with `cmd+e`.
 - **App shortcuts**: one key per app, or per window, such as one project in your editor.
+- **Reversed mouse wheel** (off by default): keep natural scrolling on the trackpad and the classic direction on the mouse, with [`Invert Mouse Scrolling`](docs/reference.md#mouse) in the menu bar.
 
 ## Make It Yours
 
