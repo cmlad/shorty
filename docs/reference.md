@@ -477,6 +477,11 @@ is on, the menu bar cup fills with coffee and steams, and the command box shows
 a green dot beside it. It ends when Shorty quits, so a forgotten Caffeinate
 never outlives the app.
 
+It runs until you turn it off. To set a limit, pick `1h`, `4h` or `8h` under it
+in the menu, or type any time up to 30 days in the command box, such as
+`caffeinate 15m` or `caffeinate 2h30m`. The menu then shows when it ends. Pick
+`Caffeinate` again to stop early. Closing the lid still puts the Mac to sleep.
+
 ## Menu Bar
 
 The menu shows status, config path, and loaded shortcuts, plus `Caffeinate`,

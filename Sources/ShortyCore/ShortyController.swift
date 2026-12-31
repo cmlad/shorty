@@ -76,6 +76,9 @@ public final class ShortyController {
             requestPermissionPane(.accessibility)
         }
 
+        keepAwake.onExpire = { [weak self] in
+            self?.reportKeepAwake()
+        }
         reloadConfig(reason: "startup")
         startClipboardCapture()
         startWindowSwitching()
@@ -215,13 +218,26 @@ public final class ShortyController {
         return clipboardHistoryStore.setPinned(pinned, id: item.id)
     }
 
-    public var isKeepAwakeActive: Bool {
-        keepAwake.isActive
+    public var keepAwakeDuration: KeepAwakeDuration? {
+        keepAwake.duration
     }
 
-    public func setKeepAwake(_ active: Bool) {
-        keepAwake.set(active)
-        let message = active ? "Keeping the Mac awake." : "Letting the Mac sleep again."
+    public var keepAwakeEndText: String? {
+        keepAwake.endText
+    }
+
+    public func setKeepAwake(_ duration: KeepAwakeDuration?) {
+        keepAwake.set(duration)
+        reportKeepAwake()
+    }
+
+    private func reportKeepAwake() {
+        let message: String
+        if let endText = keepAwake.endText {
+            message = "Keeping the Mac awake until \(endText)."
+        } else {
+            message = keepAwake.isActive ? "Keeping the Mac awake." : "Letting the Mac sleep again."
+        }
         console.info(message)
         publishStatus(message)
     }
